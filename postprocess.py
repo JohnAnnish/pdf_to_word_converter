@@ -1,7 +1,7 @@
 """
 postprocess.py - Post-processing pass on the paragraph list before DOCX
                  generation.
-
+ 
 Handles:
   - Removal of duplicate / near-duplicate consecutive paragraphs
   - Stripping of repeated running headers/footers
@@ -9,47 +9,103 @@ Handles:
   - Collapsing excessive blank paragraphs
   - Normalising inconsistent whitespace
 """
-
+ 
 from __future__ import annotations
-
+ 
 import re
 from typing import List, Set
-
+ 
 from layout_detector import ElementType
 from text_extractor import Paragraph
 from utils import get_logger, normalize_spaces
-
+ 
 logger = get_logger(__name__)
-
-
+ 
+ 
 class PostProcessor:
     """
     Takes the ordered list of Paragraph objects from TextExtractor and
     returns a cleaned version.
     """
-
+ 
     # Short text ( ≤ these many chars) repeated 3+ times → header/footer
     REPEATED_LINE_THRESHOLD = 3
     SHORT_TEXT_MAX = 100
-
+ 
     def __init__(self, paragraphs: List[Paragraph]) -> None:
         self._paragraphs = paragraphs
-
+ 
     def process(self) -> List[Paragraph]:
         result = list(self._paragraphs)
+        result = self._split_colon_sections(result)   # NEW: split "From:\nJohn" etc.
         result = self._fix_hyphenation(result)
         result = self._normalize_whitespace(result)
         result = self._remove_repeated_short_lines(result)
         result = self._collapse_blank_paragraphs(result)
         logger.info(
-            f"Post-process: {len(self._paragraphs)} → {len(result)} paragraphs"
+            f"Post-process: {len(self._paragraphs)} -> {len(result)} paragraphs"
         )
         return result
-
+ 
+    # ------------------------------------------------------------------
+    # Colon-section splitting
+    # ------------------------------------------------------------------
+ 
+    @staticmethod
+    def _split_colon_sections(paragraphs: List[Paragraph]) -> List[Paragraph]:
+        """
+        If a BODY paragraph starts with a colon-label prefix (e.g. "From: John"),
+        split it into two separate paragraphs: the label and the value.
+ 
+        Also handles cases where a label and its value were merged into one
+        paragraph with a newline, e.g. "From:\nJohn Paulraj J" — the newline
+        is already there from text_extractor, but we ensure the split is clean.
+ 
+        Example transformation:
+            "From: John Paulraj J"  ->  "From:"  +  "John Paulraj J"
+        """
+        _INLINE_LABEL = re.compile(
+            r"^(From|To|Subject|Date|Re|Ref|Attn|CC|BCC|Dear|Place|Signature)"
+            r"\s*:\s+(.+)$",
+            re.IGNORECASE | re.DOTALL,
+        )
+        result: List[Paragraph] = []
+        for p in paragraphs:
+            if p.etype != ElementType.BODY:
+                result.append(p)
+                continue
+            m = _INLINE_LABEL.match(p.text.strip())
+            if m:
+                label_text = m.group(1) + ":"
+                value_text = m.group(2).strip()
+                # Emit label as its own paragraph
+                result.append(Paragraph(
+                    etype=ElementType.BODY,
+                    text=label_text,
+                    alignment=p.alignment,
+                    font_size=p.font_size,
+                    is_bold=True,      # labels are typically bold
+                    is_italic=p.is_italic,
+                    page_number=p.page_number,
+                ))
+                if value_text:
+                    result.append(Paragraph(
+                        etype=ElementType.BODY,
+                        text=value_text,
+                        alignment=p.alignment,
+                        font_size=p.font_size,
+                        is_bold=p.is_bold,
+                        is_italic=p.is_italic,
+                        page_number=p.page_number,
+                    ))
+            else:
+                result.append(p)
+        return result
+ 
     # ------------------------------------------------------------------
     # Hyphenation repair
     # ------------------------------------------------------------------
-
+ 
     @staticmethod
     def _fix_hyphenation(paragraphs: List[Paragraph]) -> List[Paragraph]:
         """
@@ -84,11 +140,11 @@ class PostProcessor:
                 result.append(p)
                 i += 1
         return result
-
+ 
     # ------------------------------------------------------------------
     # Whitespace normalisation
     # ------------------------------------------------------------------
-
+ 
     @staticmethod
     def _normalize_whitespace(paragraphs: List[Paragraph]) -> List[Paragraph]:
         for p in paragraphs:
@@ -96,16 +152,16 @@ class PostProcessor:
             # Collapse multiple spaces
             p.text = re.sub(r" {2,}", " ", p.text).strip()
         return paragraphs
-
+ 
     # ------------------------------------------------------------------
     # Repeated short-line removal (running headers / footers / page numbers)
     # ------------------------------------------------------------------
-
+ 
     def _remove_repeated_short_lines(
         self, paragraphs: List[Paragraph]
     ) -> List[Paragraph]:
         from collections import Counter
-
+ 
         # Count occurrences of short texts
         short_texts = [
             p.text.strip()
@@ -121,15 +177,15 @@ class PostProcessor:
             if cnt >= self.REPEATED_LINE_THRESHOLD
             and self._looks_like_header_footer(text)
         }
-
+ 
         if repeated:
             logger.info(f"Removing {len(repeated)} repeated header/footer line(s)")
-
+ 
         return [
             p for p in paragraphs
             if p.text.strip() not in repeated
         ]
-
+ 
     @staticmethod
     def _looks_like_header_footer(text: str) -> bool:
         """
@@ -146,11 +202,11 @@ class PostProcessor:
         if len(stripped) <= 4:
             return True
         return False
-
+ 
     # ------------------------------------------------------------------
     # Collapse excessive blanks
     # ------------------------------------------------------------------
-
+ 
     @staticmethod
     def _collapse_blank_paragraphs(paragraphs: List[Paragraph]) -> List[Paragraph]:
         """
@@ -169,3 +225,4 @@ class PostProcessor:
                 blank_run = 0
                 result.append(p)
         return result
+ 
