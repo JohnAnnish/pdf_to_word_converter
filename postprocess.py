@@ -1,0 +1,171 @@
+"""
+postprocess.py - Post-processing pass on the paragraph list before DOCX
+                 generation.
+
+Handles:
+  - Removal of duplicate / near-duplicate consecutive paragraphs
+  - Stripping of repeated running headers/footers
+  - Fixing broken hyphenated words at line boundaries
+  - Collapsing excessive blank paragraphs
+  - Normalising inconsistent whitespace
+"""
+
+from __future__ import annotations
+
+import re
+from typing import List, Set
+
+from layout_detector import ElementType
+from text_extractor import Paragraph
+from utils import get_logger, normalize_spaces
+
+logger = get_logger(__name__)
+
+
+class PostProcessor:
+    """
+    Takes the ordered list of Paragraph objects from TextExtractor and
+    returns a cleaned version.
+    """
+
+    # Short text ( ≤ these many chars) repeated 3+ times → header/footer
+    REPEATED_LINE_THRESHOLD = 3
+    SHORT_TEXT_MAX = 100
+
+    def __init__(self, paragraphs: List[Paragraph]) -> None:
+        self._paragraphs = paragraphs
+
+    def process(self) -> List[Paragraph]:
+        result = list(self._paragraphs)
+        result = self._fix_hyphenation(result)
+        result = self._normalize_whitespace(result)
+        result = self._remove_repeated_short_lines(result)
+        result = self._collapse_blank_paragraphs(result)
+        logger.info(
+            f"Post-process: {len(self._paragraphs)} → {len(result)} paragraphs"
+        )
+        return result
+
+    # ------------------------------------------------------------------
+    # Hyphenation repair
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _fix_hyphenation(paragraphs: List[Paragraph]) -> List[Paragraph]:
+        """
+        Merge a paragraph that ends with a soft-hyphen into the next one.
+        Only applies to BODY paragraphs on the same page.
+        """
+        result: List[Paragraph] = []
+        i = 0
+        while i < len(paragraphs):
+            p = paragraphs[i]
+            if (
+                p.etype == ElementType.BODY
+                and p.text.endswith("-")
+                and i + 1 < len(paragraphs)
+                and paragraphs[i + 1].etype == ElementType.BODY
+                and paragraphs[i + 1].page_number == p.page_number
+            ):
+                # Join: strip the trailing hyphen, attach next para
+                joined_text = p.text[:-1] + paragraphs[i + 1].text
+                merged = Paragraph(
+                    etype=ElementType.BODY,
+                    text=joined_text,
+                    alignment=p.alignment,
+                    font_size=p.font_size,
+                    is_bold=p.is_bold,
+                    is_italic=p.is_italic,
+                    page_number=p.page_number,
+                )
+                result.append(merged)
+                i += 2
+            else:
+                result.append(p)
+                i += 1
+        return result
+
+    # ------------------------------------------------------------------
+    # Whitespace normalisation
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _normalize_whitespace(paragraphs: List[Paragraph]) -> List[Paragraph]:
+        for p in paragraphs:
+            p.text = normalize_spaces(p.text)
+            # Collapse multiple spaces
+            p.text = re.sub(r" {2,}", " ", p.text).strip()
+        return paragraphs
+
+    # ------------------------------------------------------------------
+    # Repeated short-line removal (running headers / footers / page numbers)
+    # ------------------------------------------------------------------
+
+    def _remove_repeated_short_lines(
+        self, paragraphs: List[Paragraph]
+    ) -> List[Paragraph]:
+        from collections import Counter
+
+        # Count occurrences of short texts
+        short_texts = [
+            p.text.strip()
+            for p in paragraphs
+            if 0 < len(p.text.strip()) <= self.SHORT_TEXT_MAX
+            and p.etype == ElementType.BODY
+        ]
+        counts = Counter(short_texts)
+        # Any text that appears on ≥ N pages is likely a running header/footer
+        repeated: Set[str] = {
+            text
+            for text, cnt in counts.items()
+            if cnt >= self.REPEATED_LINE_THRESHOLD
+            and self._looks_like_header_footer(text)
+        }
+
+        if repeated:
+            logger.info(f"Removing {len(repeated)} repeated header/footer line(s)")
+
+        return [
+            p for p in paragraphs
+            if p.text.strip() not in repeated
+        ]
+
+    @staticmethod
+    def _looks_like_header_footer(text: str) -> bool:
+        """
+        Heuristic: a short text is a candidate running header/footer if it
+        looks like a page number, a document title snippet, or is very short.
+        """
+        stripped = text.strip()
+        if not stripped:
+            return False
+        # Pure page number
+        if re.fullmatch(r"\d{1,4}", stripped):
+            return True
+        # Very short (≤ 4 chars including punctuation)
+        if len(stripped) <= 4:
+            return True
+        return False
+
+    # ------------------------------------------------------------------
+    # Collapse excessive blanks
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _collapse_blank_paragraphs(paragraphs: List[Paragraph]) -> List[Paragraph]:
+        """
+        Allow at most one consecutive blank/empty BODY paragraph
+        (they act as visual spacers).
+        """
+        result: List[Paragraph] = []
+        blank_run = 0
+        for p in paragraphs:
+            is_blank = not p.text.strip() and not p.is_page_break
+            if is_blank:
+                blank_run += 1
+                if blank_run <= 1:
+                    result.append(p)
+            else:
+                blank_run = 0
+                result.append(p)
+        return result

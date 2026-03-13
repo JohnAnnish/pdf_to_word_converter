@@ -1,0 +1,178 @@
+"""
+image_extractor.py - Extracts images embedded in PDF pages using PyMuPDF.
+
+For each page, images are extracted as raw bytes plus an extension string.
+The results are keyed by (page_number, xref) so docx_builder can look them up.
+"""
+
+from __future__ import annotations
+
+import io
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Tuple
+
+from utils import get_logger
+
+logger = get_logger(__name__)
+
+try:
+    import fitz  # PyMuPDF
+    _FITZ_AVAILABLE = True
+except ImportError:
+    _FITZ_AVAILABLE = False
+
+try:
+    from PIL import Image as PILImage
+    _PIL_AVAILABLE = True
+except ImportError:
+    _PIL_AVAILABLE = False
+
+
+# ---------------------------------------------------------------------------
+# Data structures
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ExtractedImage:
+    """One extracted image ready for insertion into the DOCX."""
+    page_number: int
+    xref: int                       # PyMuPDF cross-reference ID
+    ext: str                        # file extension, e.g. "png", "jpeg"
+    data: bytes                     # raw image bytes
+    width_pt: float = 0.0           # width in PDF points
+    height_pt: float = 0.0          # height in PDF points
+
+
+# ---------------------------------------------------------------------------
+# Image extractor
+# ---------------------------------------------------------------------------
+
+class ImageExtractor:
+    """
+    Extracts images from a PDF using PyMuPDF.
+
+    Usage:
+        extractor = ImageExtractor(pdf_path)
+        image_map = extractor.extract_all()
+        # image_map: Dict[page_number, List[ExtractedImage]]
+    """
+
+    # Minimum dimension in pixels to bother inserting an image.
+    MIN_DIMENSION = 30
+
+    def __init__(self, pdf_path: str) -> None:
+        self._path = pdf_path
+
+    def extract_all(self) -> Dict[int, List[ExtractedImage]]:
+        """Return a mapping of page_number → list of ExtractedImage."""
+        result: Dict[int, List[ExtractedImage]] = {}
+        if not _FITZ_AVAILABLE:
+            logger.warning("PyMuPDF not available – image extraction disabled.")
+            return result
+
+        try:
+            doc = fitz.open(self._path)
+        except Exception as exc:
+            logger.error(f"Cannot open PDF for image extraction: {exc}")
+            return result
+
+        try:
+            for page_index in range(len(doc)):
+                page_number = page_index + 1
+                page = doc[page_index]
+                images = self._extract_page_images(doc, page, page_number)
+                if images:
+                    result[page_number] = images
+                    logger.info(
+                        f"Page {page_number}: extracted {len(images)} image(s)"
+                    )
+        finally:
+            doc.close()
+
+        return result
+
+    # ------------------------------------------------------------------
+    # Per-page extraction
+    # ------------------------------------------------------------------
+
+    def _extract_page_images(
+        self,
+        doc: "fitz.Document",
+        page: "fitz.Page",
+        page_number: int,
+    ) -> List[ExtractedImage]:
+        images: List[ExtractedImage] = []
+        seen_xrefs = set()
+
+        raw_list = page.get_images(full=True)
+        for item in raw_list:
+            xref = item[0]
+            if xref in seen_xrefs:
+                continue
+            seen_xrefs.add(xref)
+
+            extracted = self._extract_single_image(doc, xref, page_number)
+            if extracted:
+                images.append(extracted)
+
+        return images
+
+    def _extract_single_image(
+        self,
+        doc: "fitz.Document",
+        xref: int,
+        page_number: int,
+    ) -> Optional[ExtractedImage]:
+        """Extract one image by its cross-reference ID."""
+        try:
+            img_dict = doc.extract_image(xref)
+        except Exception as exc:
+            logger.debug(f"Cannot extract xref {xref}: {exc}")
+            return None
+
+        if not img_dict:
+            return None
+
+        data: bytes = img_dict.get("image", b"")
+        ext: str = img_dict.get("ext", "png")
+        width_px: int = img_dict.get("width", 0)
+        height_px: int = img_dict.get("height", 0)
+
+        if not data:
+            return None
+        if width_px < self.MIN_DIMENSION or height_px < self.MIN_DIMENSION:
+            return None
+
+        # Optionally convert to PNG for maximum DOCX compatibility
+        if _PIL_AVAILABLE and ext.lower() not in ("png", "jpeg", "jpg"):
+            data, ext = self._convert_to_png(data, ext)
+
+        # Approximate size in points (72 dpi assumed for PDF points mapping)
+        width_pt  = width_px  * 72 / 96   # assume screen resolution
+        height_pt = height_px * 72 / 96
+
+        return ExtractedImage(
+            page_number=page_number,
+            xref=xref,
+            ext=ext,
+            data=data,
+            width_pt=width_pt,
+            height_pt=height_pt,
+        )
+
+    # ------------------------------------------------------------------
+    # Format helpers
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _convert_to_png(data: bytes, ext: str) -> Tuple[bytes, str]:
+        """Convert unusual image formats to PNG using Pillow."""
+        try:
+            buf_in = io.BytesIO(data)
+            img = PILImage.open(buf_in).convert("RGBA")
+            buf_out = io.BytesIO()
+            img.save(buf_out, format="PNG")
+            return buf_out.getvalue(), "png"
+        except Exception as exc:
+            logger.debug(f"Image format conversion failed ({ext}→png): {exc}")
+            return data, ext
