@@ -54,19 +54,26 @@ class PostProcessor:
     @staticmethod
     def _split_colon_sections(paragraphs: List[Paragraph]) -> List[Paragraph]:
         """
-        If a BODY paragraph starts with a colon-label prefix (e.g. "From: John"),
-        split it into two separate paragraphs: the label and the value.
+        Split address-block labels that were incorrectly merged with their
+        multi-line values during extraction.
  
-        Also handles cases where a label and its value were merged into one
-        paragraph with a newline, e.g. "From:\nJohn Paulraj J" — the newline
-        is already there from text_extractor, but we ensure the split is clean.
+        Only "From" and "To" are split here because they introduce multi-line
+        address blocks where the name/address naturally belongs on separate
+        lines below the label.
  
-        Example transformation:
+        Example:
             "From: John Paulraj J"  ->  "From:"  +  "John Paulraj J"
+            "To: The Dean of Scope" ->  "To:"    +  "The Dean of Scope"
+ 
+        Labels like Subject, Date, Re, Ref, CC, BCC are intentionally excluded.
+        They are single-line fields whose value belongs on the SAME line
+        ("Subject: Request to Allow ...").  text_extractor._merge_inline_label_paragraphs
+        already handles joining those correctly; splitting them here would
+        directly undo that work and re-introduce the broken two-line output.
         """
+        # Only From / To warrant a label-then-value split.
         _INLINE_LABEL = re.compile(
-            r"^(From|To|Subject|Date|Re|Ref|Attn|CC|BCC|Dear|Place|Signature)"
-            r"\s*:\s+(.+)$",
+            r"^(From|To)\s*:\s+(.+)$",
             re.IGNORECASE | re.DOTALL,
         )
         result: List[Paragraph] = []
@@ -78,13 +85,12 @@ class PostProcessor:
             if m:
                 label_text = m.group(1) + ":"
                 value_text = m.group(2).strip()
-                # Emit label as its own paragraph
                 result.append(Paragraph(
                     etype=ElementType.BODY,
                     text=label_text,
                     alignment=p.alignment,
                     font_size=p.font_size,
-                    is_bold=True,      # labels are typically bold
+                    is_bold=True,
                     is_italic=p.is_italic,
                     page_number=p.page_number,
                 ))
