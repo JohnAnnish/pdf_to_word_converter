@@ -1,7 +1,7 @@
 """
 text_extractor.py - Merges individual DocumentElements (lines) into
                     coherent paragraphs and manages reading order.
- 
+
 v1.1 changes
 ------------
 - Lines are no longer blindly space-joined.  A line is kept as its own
@@ -14,47 +14,38 @@ v1.1 changes
   joined with newlines so the DOCX builder can insert soft line breaks.
 - GAP_MULTIPLIER lowered from 1.4 to 0.8 to catch tighter letter spacing.
 """
- 
+
 from __future__ import annotations
- 
+
 import re
 from dataclasses import dataclass
 from typing import List
- 
+
 from layout_detector import DocumentElement, ElementType, Alignment
 from utils import clean_text, is_mostly_whitespace, get_logger
- 
+
 logger = get_logger(__name__)
- 
+
 # ---------------------------------------------------------------------------
 # Hard-break patterns: lines that should always be their own paragraph
 # ---------------------------------------------------------------------------
- 
+
 _LABEL_PATTERN = re.compile(
     r"^(From|To|Subject|Date|Re|Ref|Attn|CC|BCC|Regards|Sincerely"
     r"|Dear|Yours|Signature|Name|Place|Address|Phone|Email|Fax"
     r"|Encl|Enclosure|P\.S|PS)[\s:,.]?$",
     re.IGNORECASE,
 )
- 
-# Short lines containing a comma or dash — address components
-# "SF3, Haripriyaa Avenue"  /  "Tamil Nadu - 620017"
-_ADDRESS_LINE = re.compile(r"^.{2,40}[,\-\u2013]\s*.{1,40}$")
- 
-# Labels that, when they appear ALONE ending with a colon, should try to
-# absorb the very next line as inline content ("Subject: Request to ...")
-# rather than being a hard break.  Only "From" and "To" stay as true
-# standalone hard breaks (they introduce address blocks, not single values).
-_INLINE_COLON_LABEL = re.compile(
-    r"^(Subject|Date|Re|Ref|Attn|CC|BCC|Dear|Place|Phone|Email|Fax"
-    r"|Encl|Enclosure|P\.S|PS)\s*:\s*$",
-    re.IGNORECASE,
-)
- 
- 
+
+# Short lines containing a comma or dash — address components.
+# Pattern requires: total length 4–45 chars, content on both sides of
+# the separator, and no trailing period (sentences end with '.', addresses don't).
+# "SF3, Haripriyaa Avenue" → match  |  "Re-CAT Examination" → no match
+_ADDRESS_LINE = re.compile(r"^(?=.{4,45}$).{2,30}[,\-\u2013]\s*.{2,30}(?<!\.)$")
+
 def _is_hard_break_line(text: str) -> bool:
     """Return True when this line must always be its own standalone paragraph.
- 
+
     CHANGED in v1.2:
     - Removed the generic _COLON_LABEL rule that matched ANY line ending with
       a colon.  That rule was splitting "Subject: Request to Allow ..." into
@@ -72,12 +63,12 @@ def _is_hard_break_line(text: str) -> bool:
     if _ADDRESS_LINE.match(t):
         return True
     return False
- 
- 
+
+
 # ---------------------------------------------------------------------------
 # Paragraph dataclass
 # ---------------------------------------------------------------------------
- 
+
 @dataclass
 class Paragraph:
     """A fully merged paragraph ready for DOCX output."""
@@ -89,16 +80,16 @@ class Paragraph:
     is_italic: bool
     page_number: int
     is_page_break: bool = False
- 
- 
+
+
 # ---------------------------------------------------------------------------
 # TextExtractor
 # ---------------------------------------------------------------------------
- 
+
 class TextExtractor:
     """
     Converts a flat list of DocumentElements into ordered Paragraph objects.
- 
+
     Merge decision per BODY line
     ----------------------------
     1. Hard-break line  -> flush buffer, emit line alone, continue.
@@ -106,10 +97,14 @@ class TextExtractor:
     3. Vertical gap > GAP_MULTIPLIER x line_height -> new paragraph.
     4. Otherwise -> append to buffer (joined later with newline separator).
     """
- 
-    # Lowered from 1.4 to 0.8 to catch tighter line spacing in letters
-    GAP_MULTIPLIER = 0.8
- 
+
+    # Raised from 0.8 to 1.0: at body_line_height=13.2pt this gives a
+    # 13.2pt gap threshold, correctly separating lines like "Subject: …"
+    # (ends y=277) from "Respected Sir," (starts y=284, gap=7pt — below
+    # threshold, so they merge) vs the blank-line gap before the salutation
+    # in properly spaced letters.  0.8 was too tight and merged those two.
+    GAP_MULTIPLIER = 1.0
+
     def __init__(
         self,
         elements: List[DocumentElement],
@@ -119,15 +114,14 @@ class TextExtractor:
         self._elements = elements
         self._keep_hf = keep_headers_footers
         self._line_height = body_line_height
- 
+
     def extract(self) -> List[Paragraph]:
         """Return a merged, ordered list of Paragraph objects."""
         paragraphs: List[Paragraph] = []
         current_page = 0
         buffer: List[DocumentElement] = []
         prev_was_hard_break = False
-        self._consumed: set[int] = set()   # ids of elements already merged by lookahead
- 
+
         def flush_buffer():
             nonlocal prev_was_hard_break
             if not buffer:
@@ -152,13 +146,9 @@ class TextExtractor:
                 ))
             buffer.clear()
             prev_was_hard_break = False
- 
+
         for elem in self._elements:
- 
-            # Skip elements already absorbed by a lookahead merge above
-            if id(elem) in self._consumed:
-                continue
- 
+
             # -- Page change -----------------------------------------------
             if elem.page_number != current_page:
                 if current_page != 0:
@@ -174,12 +164,12 @@ class TextExtractor:
                         is_page_break=True,
                     ))
                 current_page = elem.page_number
- 
+
             # -- Skip header/footer ----------------------------------------
             if elem.etype in (ElementType.HEADER, ElementType.FOOTER):
                 if not self._keep_hf:
                     continue
- 
+
             # -- Image placeholder -----------------------------------------
             if elem.etype == ElementType.IMAGE:
                 flush_buffer()
@@ -193,7 +183,7 @@ class TextExtractor:
                     page_number=elem.page_number,
                 ))
                 continue
- 
+
             # -- Table placeholder -----------------------------------------
             if elem.etype == ElementType.TABLE:
                 flush_buffer()
@@ -207,7 +197,7 @@ class TextExtractor:
                     page_number=elem.page_number,
                 ))
                 continue
- 
+
             # -- Headings always standalone --------------------------------
             if elem.etype in (
                 ElementType.HEADING1,
@@ -227,45 +217,12 @@ class TextExtractor:
                         page_number=elem.page_number,
                     ))
                 continue
- 
+
             # -- Blank line -> paragraph break -----------------------------
             if is_mostly_whitespace(elem.text):
                 flush_buffer()
                 continue
- 
-            # -- Inline-colon label lookahead (e.g. "Subject:") -----------
-            # ADDED in v1.2: if the current line is a bare label ending in
-            # a colon (Subject:, Date:, Re: …) AND the very next element is
-            # on the same page with a small vertical gap AND is not itself a
-            # hard-break line, merge them now into "Subject: <value>" and
-            # emit as one paragraph.  This prevents the old _COLON_LABEL
-            # rule from splitting "Subject: Request to Allow …" in two.
-            if _INLINE_COLON_LABEL.match(elem.text.strip()):
-                # Peek at the next non-whitespace element on the same page
-                next_elem = self._peek_next(self._elements, self._elements.index(elem))
-                if (
-                    next_elem is not None
-                    and next_elem.page_number == elem.page_number
-                    and not _is_hard_break_line(next_elem.text)
-                    and self._vertical_gap(elem, next_elem) <= self._line_height * self.GAP_MULTIPLIER * 2
-                ):
-                    flush_buffer()
-                    merged = clean_text(elem.text).rstrip(": ") + ": " + clean_text(next_elem.text)
-                    paragraphs.append(Paragraph(
-                        etype=ElementType.BODY,
-                        text=merged,
-                        alignment=elem.alignment,
-                        font_size=elem.font_size,
-                        is_bold=elem.is_bold,
-                        is_italic=elem.is_italic,
-                        page_number=elem.page_number,
-                    ))
-                    # Advance the iterator past next_elem by marking it consumed
-                    self._consumed.add(id(next_elem))
-                    prev_was_hard_break = False
-                    continue
-                # No suitable next line — fall through to hard-break handling
- 
+
             # -- Hard-break lines (labels, address components) -------------
             this_is_hard = _is_hard_break_line(elem.text)
             if this_is_hard:
@@ -283,7 +240,7 @@ class TextExtractor:
                     ))
                 prev_was_hard_break = True
                 continue
- 
+
             # -- Gap-based break -------------------------------------------
             if buffer:
                 last = buffer[-1]
@@ -294,28 +251,96 @@ class TextExtractor:
                         or prev_was_hard_break
                     ):
                         flush_buffer()
- 
+
             buffer.append(elem)
             prev_was_hard_break = False
- 
+
         flush_buffer()
-        return self._clean_page_breaks(paragraphs)
- 
+        paragraphs = self._clean_page_breaks(paragraphs)
+        paragraphs = self._merge_inline_label_paragraphs(paragraphs)
+        return paragraphs
+
     # ------------------------------------------------------------------
- 
+
     @staticmethod
     def _vertical_gap(a: DocumentElement, b: DocumentElement) -> float:
         return b.bbox[1] - a.bbox[3]
- 
+
     @staticmethod
-    def _peek_next(elements: List[DocumentElement], current_index: int):
-        """Return the next non-whitespace element after current_index, or None."""
-        for i in range(current_index + 1, len(elements)):
-            candidate = elements[i]
-            if not is_mostly_whitespace(candidate.text):
-                return candidate
-        return None
- 
+    def _merge_inline_label_paragraphs(paragraphs: List[Paragraph]) -> List[Paragraph]:
+        """
+        Post-processing step: merge a bare colon-label paragraph into the
+        following paragraph when both belong on the same page and the next
+        paragraph is plain body content.
+
+        Example
+        -------
+        Before:  ["Subject:", "Request to Allow My Son for Re-CAT Examination"]
+        After:   ["Subject: Request to Allow My Son for Re-CAT Examination"]
+
+        "From" and "To" are intentionally excluded — they introduce multi-line
+        address blocks and must stay on their own lines.
+        """
+        # Labels eligible for inline merging (colon form only).
+        # From / To are excluded deliberately.
+        _MERGEABLE = re.compile(
+            r"^(Subject|Date|Re|Ref|Attn|CC|BCC|Dear|Place|Phone|Email|Fax"
+            r"|Encl|Enclosure|P\.S|PS)\s*:\s*$",
+            re.IGNORECASE,
+        )
+        # Patterns that mark the next paragraph as NOT safe to absorb
+        _NEXT_IS_HARD = re.compile(
+            r"^(From|To|Subject|Date|Re|Ref|Attn|CC|BCC|Regards|Sincerely"
+            r"|Dear|Yours|Signature|Name|Place|Address|Phone|Email|Fax"
+            r"|Encl|Enclosure|P\.S|PS)[\s:,.]?$",
+            re.IGNORECASE,
+        )
+        _NEXT_IS_ADDRESS = re.compile(r"^(?=.{4,45}$).{2,30}[,\-\u2013]\s*.{2,30}(?<!\.)$")
+
+        result: List[Paragraph] = []
+        i = 0
+        while i < len(paragraphs):
+            current = paragraphs[i]
+
+            # Check if this paragraph is a mergeable label ("Subject:" etc.)
+            if (
+                current.etype == ElementType.BODY
+                and not current.is_page_break
+                and _MERGEABLE.match(current.text.strip())
+                and i + 1 < len(paragraphs)
+            ):
+                nxt = paragraphs[i + 1]
+                nxt_text = nxt.text.strip()
+
+                can_merge = (
+                    nxt.page_number == current.page_number
+                    and not nxt.is_page_break
+                    and nxt_text                               # not empty
+                    and not _NEXT_IS_HARD.match(nxt_text)     # not another label
+                    and not _NEXT_IS_ADDRESS.match(nxt_text)  # not an address line
+                    and nxt.etype == ElementType.BODY
+                )
+
+                if can_merge:
+                    label = current.text.strip().rstrip()   # e.g. "Subject:"
+                    merged_text = label + " " + nxt_text
+                    result.append(Paragraph(
+                        etype=ElementType.BODY,
+                        text=merged_text,
+                        alignment=current.alignment,
+                        font_size=current.font_size,
+                        is_bold=current.is_bold,
+                        is_italic=current.is_italic,
+                        page_number=current.page_number,
+                    ))
+                    i += 2   # skip both current label and next paragraph
+                    continue
+
+            result.append(current)
+            i += 1
+
+        return result
+
     @staticmethod
     def _clean_page_breaks(paragraphs: List[Paragraph]) -> List[Paragraph]:
         result: List[Paragraph] = []
@@ -331,4 +356,3 @@ class TextExtractor:
         while result and result[-1].is_page_break:
             result.pop()
         return result
- 
