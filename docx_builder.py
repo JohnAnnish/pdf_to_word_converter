@@ -2,61 +2,62 @@
 docx_builder.py - Builds the output .docx file from the structured content
                   produced by the text, table, and image extractors.
 """
- 
+
 from __future__ import annotations
- 
+
 import io
+import re
 from typing import Dict, List, Optional
- 
+
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 from docx.shared import Inches, Pt, RGBColor
 # NOTE: DocxPt alias removed – use Pt() from docx.shared throughout
- 
+
 from layout_detector import Alignment, ElementType
 from text_extractor import Paragraph
 from table_extractor import TableData
 from image_extractor import ExtractedImage
 from utils import get_logger
- 
+
 logger = get_logger(__name__)
- 
- 
+
+
 # ---------------------------------------------------------------------------
 # Alignment mapping
 # ---------------------------------------------------------------------------
- 
+
 _ALIGN_MAP = {
     Alignment.LEFT:    WD_ALIGN_PARAGRAPH.LEFT,
     Alignment.CENTER:  WD_ALIGN_PARAGRAPH.CENTER,
     Alignment.RIGHT:   WD_ALIGN_PARAGRAPH.RIGHT,
     Alignment.JUSTIFY: WD_ALIGN_PARAGRAPH.JUSTIFY,
 }
- 
+
 # Maximum image width in inches (A4/Letter safe zone)
 MAX_IMAGE_WIDTH_INCHES = 6.0
- 
- 
+
+
 # ---------------------------------------------------------------------------
 # DOCX builder
 # ---------------------------------------------------------------------------
- 
+
 class DocxBuilder:
     """
     Assembles a python-docx Document from the pipeline's content objects
     and saves it to the specified path.
     """
- 
+
     def __init__(self) -> None:
         self._doc = Document()
         self._setup_default_styles()
- 
+
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
- 
+
     def build(
         self,
         paragraphs: List[Paragraph],
@@ -65,7 +66,7 @@ class DocxBuilder:
     ) -> None:
         """
         Populate the internal Document from the given content.
- 
+
         paragraphs    – ordered list from TextExtractor
         tables_by_page – {page_number: [TableData, ...]}
         images_by_page – {page_number: [ExtractedImage, ...]}
@@ -73,25 +74,25 @@ class DocxBuilder:
         # Track which tables/images we have already inserted
         inserted_tables:  Dict[int, int] = {}   # page_number → next index
         inserted_images:  Dict[int, int] = {}   # page_number → next index
- 
+
         for para in paragraphs:
             pn = para.page_number
- 
+
             # ---- Page break ------------------------------------------------
             if para.is_page_break:
                 self._add_page_break()
                 continue
- 
+
             # ---- Image placeholder -----------------------------------------
             if para.etype == ElementType.IMAGE:
                 self._insert_next_image(images_by_page, inserted_images, pn)
                 continue
- 
+
             # ---- Table placeholder -----------------------------------------
             if para.etype == ElementType.TABLE:
                 self._insert_next_table(tables_by_page, inserted_tables, pn)
                 continue
- 
+
             # ---- Headings --------------------------------------------------
             if para.etype == ElementType.HEADING1:
                 self._add_heading(para.text, level=1, alignment=para.alignment)
@@ -102,47 +103,47 @@ class DocxBuilder:
             if para.etype == ElementType.HEADING3:
                 self._add_heading(para.text, level=3, alignment=para.alignment)
                 continue
- 
+
             # ---- Regular body / caption ------------------------------------
             self._add_body_paragraph(para)
- 
+
         # Insert any remaining tables/images (not yet referenced by placeholders)
         for pn, table_list in tables_by_page.items():
             start = inserted_tables.get(pn, 0)
             for td in table_list[start:]:
                 self._add_table(td)
- 
+
         for pn, img_list in images_by_page.items():
             start = inserted_images.get(pn, 0)
             for img in img_list[start:]:
                 self._add_image(img)
- 
+
     def save(self, output_path: str) -> None:
         """Save the assembled document to disk."""
         self._doc.save(output_path)
         logger.info(f"Saved DOCX: {output_path}")
- 
+
     # ------------------------------------------------------------------
     # Document defaults
     # ------------------------------------------------------------------
- 
+
     def _setup_default_styles(self) -> None:
         """Apply sensible global defaults to the Document."""
         style = self._doc.styles["Normal"]
         style.font.name = "Calibri"
         style.font.size = Pt(11)
- 
+
         # Set A4-ish page margins
         for section in self._doc.sections:
             section.top_margin    = Inches(1.0)
             section.bottom_margin = Inches(1.0)
             section.left_margin   = Inches(1.15)
             section.right_margin  = Inches(1.15)
- 
+
     # ------------------------------------------------------------------
     # Heading
     # ------------------------------------------------------------------
- 
+
     def _add_heading(
         self,
         text: str,
@@ -160,32 +161,52 @@ class DocxBuilder:
         # Ensure the heading run is bold
         for run in p.runs:
             run.bold = True
- 
+
     # ------------------------------------------------------------------
     # Body paragraph
     # ------------------------------------------------------------------
- 
+
     def _add_body_paragraph(self, para: Paragraph) -> None:
         if not para.text.strip():
             return
- 
+
         p = self._doc.add_paragraph()
-        p.alignment = _ALIGN_MAP.get(para.alignment, WD_ALIGN_PARAGRAPH.LEFT)
- 
+
+        # Never apply CENTER alignment to a paragraph that contains soft line
+        # breaks (i.e. multi-segment address blocks or merged body lines).
+        # CENTER is only meaningful for genuinely short single-line elements.
+        # Full-width body paragraphs whose layout_detector alignment was
+        # misdetected as CENTER are corrected to LEFT here.
+        segments = para.text.split("\n")
+        is_multiline = len(segments) > 1
+        if is_multiline and para.alignment == Alignment.CENTER:
+            p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        else:
+            p.alignment = _ALIGN_MAP.get(para.alignment, WD_ALIGN_PARAGRAPH.LEFT)
+
+        # Base spacing for all paragraphs
         p.paragraph_format.space_before = Pt(3)
         p.paragraph_format.space_after  = Pt(3)
- 
-        # Split on newlines so address blocks and hard-break lines keep their
-        # line structure.  Each segment becomes a run; segments are separated
-        # by a soft line break (WD_BREAK.LINE) rather than a new paragraph,
-        # which preserves the visual grouping in the DOCX.
-        from docx.enum.text import WD_BREAK  # local import to avoid circular
-        segments = para.text.split("\n")
+
+        # Give letter-structure label lines (From, To, Subject, standalone
+        # closing lines) extra space_after so blocks are visually separated.
+        # A label line is: short, ends with colon OR is a bare keyword,
+        # OR is a closing word like "Thank you." / "Yours faithfully,".
+        text_stripped = para.text.strip()
+        _LABEL_LINE = re.compile(
+            r"^(From|To|Subject|Date|Re|Ref|Attn|CC|BCC|Dear|Regards|"
+            r"Sincerely|Yours|Thank\s+you|Respected)\b.*$",
+            re.IGNORECASE,
+        )
+        if _LABEL_LINE.match(text_stripped) or text_stripped.endswith(":"):
+            p.paragraph_format.space_after = Pt(6)
+
+        # Split on newlines — soft line break preserves address-block grouping
+        from docx.enum.text import WD_BREAK
         for idx, segment in enumerate(segments):
             if not segment:
                 continue
             if idx > 0:
-                # Insert soft line break between segments
                 p.add_run().add_break(WD_BREAK.LINE)
             run = p.add_run(segment)
             run.bold   = para.is_bold
@@ -193,13 +214,13 @@ class DocxBuilder:
             if para.font_size and abs(para.font_size - 11.0) > 0.5:
                 run.font.size = Pt(para.font_size)
             if para.etype == ElementType.CAPTION:
-                run.font.size  = Pt(9)
+                run.font.size      = Pt(9)
                 run.font.color.rgb = RGBColor(0x60, 0x60, 0x60)
- 
+
     # ------------------------------------------------------------------
     # Page break
     # ------------------------------------------------------------------
- 
+
     def _add_page_break(self) -> None:
         p = self._doc.add_paragraph()
         run = p.add_run()
@@ -209,11 +230,11 @@ class DocxBuilder:
                 fromlist=["WD_BREAK"],
             ).WD_BREAK.PAGE
         )
- 
+
     # ------------------------------------------------------------------
     # Table
     # ------------------------------------------------------------------
- 
+
     def _insert_next_table(
         self,
         tables_by_page: Dict[int, List[TableData]],
@@ -225,17 +246,17 @@ class DocxBuilder:
         if idx < len(table_list):
             self._add_table(table_list[idx])
             inserted[page_number] = idx + 1
- 
+
     def _add_table(self, td: TableData) -> None:
         if td.num_rows == 0 or td.num_cols == 0:
             return
- 
+
         cols = td.num_cols
         rows = td.num_rows
- 
+
         table = self._doc.add_table(rows=rows, cols=cols)
         table.style = "Table Grid"
- 
+
         for r_idx, row_data in enumerate(td.rows):
             row = table.rows[r_idx]
             for c_idx in range(cols):
@@ -247,14 +268,14 @@ class DocxBuilder:
                     for para in cell.paragraphs:
                         for run in para.runs:
                             run.bold = True
- 
+
         # Add spacing after the table
         self._doc.add_paragraph()
- 
+
     # ------------------------------------------------------------------
     # Image
     # ------------------------------------------------------------------
- 
+
     def _insert_next_image(
         self,
         images_by_page: Dict[int, List[ExtractedImage]],
@@ -266,20 +287,20 @@ class DocxBuilder:
         if idx < len(img_list):
             self._add_image(img_list[idx])
             inserted[page_number] = idx + 1
- 
+
     def _add_image(self, img: ExtractedImage) -> None:
         """Insert an image into the document, scaled to fit the page width."""
         if not img.data:
             return
         try:
             buf = io.BytesIO(img.data)
- 
+
             # Determine display width (cap at MAX_IMAGE_WIDTH_INCHES)
             if img.width_pt > 0 and img.height_pt > 0:
                 width_in = min(img.width_pt / 72, MAX_IMAGE_WIDTH_INCHES)
             else:
                 width_in = MAX_IMAGE_WIDTH_INCHES / 2
- 
+
             p = self._doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             run = p.add_run()
