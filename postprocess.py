@@ -12,9 +12,8 @@ Handles:
  
 from __future__ import annotations
  
-import re
+import re 
 from typing import List, Set
- 
 from layout_detector import ElementType
 from text_extractor import Paragraph
 from utils import get_logger, normalize_spaces
