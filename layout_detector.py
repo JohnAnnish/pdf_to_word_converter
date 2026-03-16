@@ -6,13 +6,10 @@ The results are keyed by (page_number, xref) so docx_builder can look them up.
 """
  
 from __future__ import annotations
- 
 import io
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
- 
 from utils import get_logger
- 
 logger = get_logger(__name__)
  
 try:
