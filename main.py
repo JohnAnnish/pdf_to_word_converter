@@ -71,12 +71,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Enable verbose (DEBUG) logging",
     )
     return p
-
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
-
 def main() -> int:
     args = build_parser().parse_args()
 
