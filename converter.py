@@ -10,7 +10,6 @@ Pipeline stages:
   6. Post-process – PostProcessor cleans up the paragraph list
   7. Build  – DocxBuilder assembles the final .docx file
 """
-
 from __future__ import annotations
 
 import time
