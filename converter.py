@@ -15,7 +15,7 @@ from __future__ import annotations
 import time
 from statistics import mean
 from typing import Optional
-
+import
 from parser import PDFParser
 from layout_detector import LayoutDetector
 from text_extractor import TextExtractor
