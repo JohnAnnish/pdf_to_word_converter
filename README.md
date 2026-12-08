@@ -1,4 +1,3 @@
-
 # PDF to DOCX Converter (v1.0)
 
 A layout-aware, modular Python tool that converts digital PDF files to Word (`.docx`) format, preserving document structure as closely as possible.
@@ -28,8 +27,9 @@ A layout-aware, modular Python tool that converts digital PDF files to Word (`.d
 ## Setup
 
 ```bash
-# 1. Clone or download this project
-cd pdf_to_docx
+# 1. Clone this repository
+git clone https://github.com/JohnAnnish/pdf_to_word_converter.git
+cd pdf_to_word_converter
 
 # 2. (Recommended) Create a virtual environment
 python -m venv .venv
@@ -183,6 +183,3 @@ See the bottom of the architecture notes for a full roadmap. Key items:
 ## License
 
 MIT – free to use, modify, and distribute.
-=======
-# pdf_to_word_converter_without_api
->>>>>>> 877cd31565b519d8cbb80c2550ca35727da43658
