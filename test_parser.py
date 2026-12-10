@@ -4,10 +4,16 @@ import unittest
 from pathlib import Path
 
 import fitz
-from parser import PDFParser
+from parser import PDFParser, RawLine, RawSpan
 
 
 class ParserTests(unittest.TestCase):
+    def test_span_spacing(self):
+        def span(text):
+            return RawSpan(text, "Test", 12, 0, 0, (0, 0), (0, 0, 1, 1))
+        line = RawLine(spans=[span(t) for t in ("", "Subject:", "", "Request", " ", "well-", "known")])
+        self.assertEqual(line.text, "Subject: Request well-known")
+
     def test_password_protected_pdf_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             path = str(Path(folder) / "locked.pdf")

@@ -60,14 +60,12 @@ class RawLine:
         _PUNCT_NEEDS_SPACE = {",", ":", ";"}
 
         parts: list[str] = []
-        for i, span in enumerate(self.spans):
-            if i == 0:
-                parts.append(span.text)
+        for span in self.spans:
+            if not span.text:
                 continue
 
-            accumulated = "".join(parts)
-            prev_end   = accumulated[-1] if accumulated else ""
-            curr_start = span.text[0]   if span.text   else ""
+            prev_end = parts[-1][-1] if parts else ""
+            curr_start = span.text[0]
 
             if not prev_end or not curr_start:
                 parts.append(span.text)

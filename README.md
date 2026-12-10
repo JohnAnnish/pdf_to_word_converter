@@ -189,3 +189,4 @@ MIT – free to use, modify, and distribute.
 ### 2026-12-10
 - Reject password-protected PDFs with a clear error and close the document before returning; no password entry is supported.
 - Use standard Python logging propagation so the CLI's `--verbose` flag controls all converter loggers without duplicate handlers.
+- Avoid repeatedly rebuilding accumulated line text while joining PDF spans; retain spacing behavior with regression coverage.
