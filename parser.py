@@ -172,7 +172,11 @@ class PDFParser:
     # ------------------------------------------------------------------
 
     def __enter__(self) -> "PDFParser":
-        self._doc = fitz.open(self._path)
+        doc = fitz.open(self._path)
+        if doc.needs_pass:
+            doc.close()
+            raise ValueError("Password-protected PDFs are not supported. Unlock the PDF before conversion.")
+        self._doc = doc
         logger.info(f"Opened PDF: {self._path}  ({len(self._doc)} pages)")
         return self
 

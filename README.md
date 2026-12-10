@@ -150,7 +150,7 @@ pdf_to_docx/
 
 ## Running the tests
 
-There are no automated tests shipped in v1, but you can smoke-test locally:
+Run the automated regression tests with `python -m unittest discover -v` after installing dependencies. You can also smoke-test locally:
 
 ```bash
 # Convert any PDF you have
@@ -183,3 +183,8 @@ See the bottom of the architecture notes for a full roadmap. Key items:
 ## License
 
 MIT – free to use, modify, and distribute.
+
+## Changelog
+
+### 2026-12-10
+- Reject password-protected PDFs with a clear error and close the document before returning; no password entry is supported.
