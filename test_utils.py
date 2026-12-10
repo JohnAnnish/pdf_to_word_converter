@@ -1,4 +1,5 @@
 """Regression tests for the converter's dependency-free utility helpers."""
+import logging
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,12 +9,22 @@ from utils import (
     clean_text,
     deduplicate_lines,
     ensure_output_path,
+    get_logger,
     normalize_spaces,
     validate_input_path,
 )
 
 
 class UtilityTests(unittest.TestCase):
+    def test_logger_inherits_configuration(self):
+        logger = get_logger("converter.utility.test")
+        self.assertEqual(logger.level, logging.NOTSET)
+        self.assertEqual(logger.handlers, [])
+        self.assertTrue(logger.propagate)
+        with self.assertLogs(logger, level="DEBUG") as records:
+            logger.debug("debug message")
+        self.assertEqual(len(records.output), 1)
+
     def test_input_validation(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
