@@ -220,7 +220,7 @@ class PostProcessor:
         result: List[Paragraph] = []
         blank_run = 0
         for p in paragraphs:
-            is_blank = not p.text.strip() and not p.is_page_break
+            is_blank = p.etype == ElementType.BODY and not p.text.strip() and not p.is_page_break
             if is_blank:
                 blank_run += 1
                 if blank_run <= 1:

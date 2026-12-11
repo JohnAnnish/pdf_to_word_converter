@@ -193,3 +193,4 @@ MIT – free to use, modify, and distribute.
 
 ### 2026-12-11
 - Honor `--keep-headers-footers` during cleanup; only consider repeated short body text on distinct pages and never remove matching headings or other non-body elements.
+- Blank-line collapsing now only removes repeated empty body paragraphs; adjacent image/table placeholders and page breaks remain intact.

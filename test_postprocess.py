@@ -22,3 +22,10 @@ class PostprocessTests(unittest.TestCase):
     def test_keep_headers_preserves_repeated_lines(self):
         items = [paragraph("42", page) for page in range(1, 4)]
         self.assertEqual(len(PostProcessor(items, keep_headers_footers=True).process()), 3)
+
+    def test_preserves_image_and_table_placeholders(self):
+        items = [paragraph("", kind=ElementType.IMAGE), paragraph("", kind=ElementType.TABLE),
+                 paragraph(""), paragraph(""), paragraph("", kind=ElementType.IMAGE)]
+        result = PostProcessor(items).process()
+        self.assertEqual([p.etype for p in result],
+                         [ElementType.IMAGE, ElementType.TABLE, ElementType.BODY, ElementType.IMAGE])
