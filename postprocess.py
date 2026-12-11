@@ -31,15 +31,17 @@ class PostProcessor:
     REPEATED_LINE_THRESHOLD = 3
     SHORT_TEXT_MAX = 100
  
-    def __init__(self, paragraphs: List[Paragraph]) -> None:
+    def __init__(self, paragraphs: List[Paragraph], keep_headers_footers: bool = False) -> None:
         self._paragraphs = paragraphs
+        self._keep_hf = keep_headers_footers
  
     def process(self) -> List[Paragraph]:
         result = list(self._paragraphs)
         result = self._split_colon_sections(result)   # NEW: split "From:\nJohn" etc.
         result = self._fix_hyphenation(result)
         result = self._normalize_whitespace(result)
-        result = self._remove_repeated_short_lines(result)
+        if not self._keep_hf:
+            result = self._remove_repeated_short_lines(result)
         result = self._collapse_blank_paragraphs(result)
         logger.info(
             f"Post-process: {len(self._paragraphs)} -> {len(result)} paragraphs"
@@ -165,21 +167,18 @@ class PostProcessor:
     def _remove_repeated_short_lines(
         self, paragraphs: List[Paragraph]
     ) -> List[Paragraph]:
-        from collections import Counter
- 
-        # Count occurrences of short texts
-        short_texts = [
-            p.text.strip()
-            for p in paragraphs
-            if 0 < len(p.text.strip()) <= self.SHORT_TEXT_MAX
-            and p.etype == ElementType.BODY
-        ]
-        counts = Counter(short_texts)
-        # Any text that appears on ≥ N pages is likely a running header/footer
+        from collections import defaultdict
+
+        pages_by_text = defaultdict(set)
+        for p in paragraphs:
+            text = p.text.strip()
+            if p.etype == ElementType.BODY and 0 < len(text) <= self.SHORT_TEXT_MAX:
+                pages_by_text[text].add(p.page_number)
+        # Only repetitions across distinct pages qualify
         repeated: Set[str] = {
             text
-            for text, cnt in counts.items()
-            if cnt >= self.REPEATED_LINE_THRESHOLD
+            for text, pages in pages_by_text.items()
+            if len(pages) >= self.REPEATED_LINE_THRESHOLD
             and self._looks_like_header_footer(text)
         }
  
@@ -188,7 +187,7 @@ class PostProcessor:
  
         return [
             p for p in paragraphs
-            if p.text.strip() not in repeated
+            if p.etype != ElementType.BODY or p.text.strip() not in repeated
         ]
  
     @staticmethod

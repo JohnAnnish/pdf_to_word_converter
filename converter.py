@@ -169,7 +169,7 @@ class Converter:
         # ==================================================================
         # Stage 6: Post-processing
         # ==================================================================
-        pp = PostProcessor(paragraphs)
+        pp = PostProcessor(paragraphs, keep_headers_footers=self.keep_headers_footers)
         paragraphs = pp.process()
 
         # ==================================================================
