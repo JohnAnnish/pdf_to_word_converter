@@ -6,7 +6,10 @@ docx_builder.py - Builds the output .docx file from the structured content
 from __future__ import annotations
 
 import io
+import os
 import re
+import tempfile
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from docx import Document
@@ -119,8 +122,16 @@ class DocxBuilder:
                 self._add_image(img)
 
     def save(self, output_path: str) -> None:
-        """Save the assembled document to disk."""
-        self._doc.save(output_path)
+        """Save to a temporary sibling before atomically replacing the destination."""
+        destination = Path(output_path).resolve()
+        fd, temporary = tempfile.mkstemp(suffix=".docx", dir=destination.parent)
+        os.close(fd)
+        try:
+            self._doc.save(temporary)
+            os.replace(temporary, destination)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
         logger.info(f"Saved DOCX: {output_path}")
 
     # ------------------------------------------------------------------

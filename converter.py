@@ -13,6 +13,7 @@ Pipeline stages:
 from __future__ import annotations
 
 import time
+import os
 from statistics import mean
 from typing import Optional
 from parser import PDFParser
@@ -96,6 +97,8 @@ class Converter:
         # -- Validate paths -------------------------------------------------
         validate_input_path(input_path)
         output_path = ensure_output_path(output_path)
+        if (os.path.exists(output_path) and os.path.samefile(input_path, output_path)):
+            raise ValueError("Input and output must be different files.")
 
         logger.info(f"Starting conversion: {input_path} → {output_path}")
 
