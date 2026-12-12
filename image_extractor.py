@@ -156,28 +156,19 @@ class ImageExtractor:
         # We use Pillow to check pixel variance: a real image has std > threshold.
         if _PIL_AVAILABLE:
             try:
-                import struct
-                buf_check = io.BytesIO(data)
-                img_check = PILImage.open(buf_check).convert("RGB")
-                # Sample the image (cap at 200×200 for speed on large images)
-                check_img = img_check.resize(
-                    (min(img_check.width, 200), min(img_check.height, 200))
-                )
-                import statistics as _stats
-                pixels = list(check_img.getdata())
-                # Flatten RGB tuples to a single list of channel values
-                flat = [ch for px in pixels for ch in px]
-                if len(flat) > 0:
-                    mean_val = sum(flat) / len(flat)
-                    # Compute std dev: reject if near-zero (solid color)
-                    variance = sum((v - mean_val) ** 2 for v in flat) / len(flat)
-                    std_val  = variance ** 0.5
-                    if std_val < 8.0:
-                        logger.debug(
-                            f"Skipping solid-color image xref={xref} "
-                            f"(std={std_val:.1f}, mean={mean_val:.1f})"
-                        )
-                        return None
+                from PIL import ImageStat
+
+                with PILImage.open(io.BytesIO(data)) as source:
+                    sample = source.convert("RGB")
+                    sample.thumbnail((200, 200))
+                    # Compare spatial variation within each channel, not
+                    # differences between channels in a single solid color.
+                    std_val = max(ImageStat.Stat(sample).stddev)
+                if std_val < 8.0:
+                    logger.debug(
+                        f"Skipping solid-color image xref={xref} (std={std_val:.1f})"
+                    )
+                    return None
             except Exception as exc:
                 logger.debug(f"Pixel check failed for xref={xref}: {exc}")
  

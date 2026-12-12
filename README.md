@@ -195,3 +195,6 @@ MIT – free to use, modify, and distribute.
 - Honor `--keep-headers-footers` during cleanup; only consider repeated short body text on distinct pages and never remove matching headings or other non-body elements.
 - Blank-line collapsing now only removes repeated empty body paragraphs; adjacent image/table placeholders and page breaks remain intact.
 - Save DOCX output through a temporary sibling file, replacing the destination only after a successful write; reject output paths that alias the input PDF. Added regression tests for failed and successful saves.
+
+### 2026-12-12
+- Corrected solid-color image filtering to measure spatial variation per RGB channel rather than mixing channels; preserve multicolor content and filter solid-color artifacts consistently. Added synthetic image regression tests.
