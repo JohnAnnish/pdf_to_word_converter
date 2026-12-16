@@ -198,3 +198,6 @@ MIT – free to use, modify, and distribute.
 
 ### 2026-12-12
 - Corrected solid-color image filtering to measure spatial variation per RGB channel rather than mixing channels; preserve multicolor content and filter solid-color artifacts consistently. Added synthetic image regression tests.
+
+### 2026-12-16
+- Extract table rows and bounding boxes from a single detection pass. Skip unreadable tables individually without misplacing later tables; added regression tests.

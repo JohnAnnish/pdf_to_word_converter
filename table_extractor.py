@@ -9,7 +9,7 @@ so the docx_builder can insert them at the right position.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 from utils import get_logger
 
@@ -86,39 +86,30 @@ class TableExtractor:
     ) -> List[TableData]:
         results: List[TableData] = []
         try:
-            raw_tables = page.extract_tables()
+            table_objects = page.find_tables()
         except Exception as exc:
-            logger.warning(f"Page {page_number}: extract_tables error – {exc}")
+            logger.warning(f"Page {page_number}: find_tables error – {exc}")
             return results
 
-        # pdfplumber.Page.extract_tables() returns a list of 2-D lists
-        # (strings or None).  We also need bounding boxes.
-        try:
-            table_objects = page.find_tables()
-        except Exception:
-            table_objects = []
-
-        for idx, raw_table in enumerate(raw_tables):
+        # Extract rows and bounds from the same detected table so a failed
+        # extraction cannot shift the bounding boxes of later tables.
+        for table in table_objects:
+            try:
+                raw_table = table.extract()
+                bbox = tuple(table.bbox)
+            except Exception:
+                logger.warning("Page %s: skipping an unreadable table", page_number)
+                continue
             if not raw_table:
                 continue
 
-            # Sanitize cells: None → empty string, strip whitespace
-            clean_rows = []
-            for row in raw_table:
-                clean_row = [
-                    (cell or "").replace("\n", " ").strip()
-                    if isinstance(cell, str) else ""
-                    for cell in row
-                ]
-                clean_rows.append(clean_row)
-
-            # Get bbox if available
-            bbox = (0, 0, 0, 0)
-            if idx < len(table_objects):
-                try:
-                    bbox = tuple(table_objects[idx].bbox)
-                except Exception:
-                    pass
+            clean_rows = [
+                [(cell or "").replace("\n", " ").strip()
+                 if isinstance(cell, str) else "" for cell in row]
+                for row in raw_table if row
+            ]
+            if not clean_rows:
+                continue
 
             td = TableData(
                 page_number=page_number,
