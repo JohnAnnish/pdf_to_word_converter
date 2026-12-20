@@ -201,3 +201,6 @@ MIT – free to use, modify, and distribute.
 
 ### 2026-12-16
 - Extract table rows and bounding boxes from a single detection pass. Skip unreadable tables individually without misplacing later tables; added regression tests.
+
+### 2026-12-20
+- Return an independent table mapping on each extraction, so repeated or failed reads cannot reuse stale tables. Added regression tests.

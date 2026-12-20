@@ -55,27 +55,27 @@ class TableExtractor:
 
     def __init__(self, pdf_path: str) -> None:
         self._path = pdf_path
-        self._tables: Dict[int, List[TableData]] = {}
 
     def extract_all(self) -> Dict[int, List[TableData]]:
         """Extract tables from every page and return the mapping."""
         if not _PDFPLUMBER_AVAILABLE:
             return {}
 
+        tables_by_page: Dict[int, List[TableData]] = {}
         try:
             with pdfplumber.open(self._path) as pdf:
                 for page_index, page in enumerate(pdf.pages):
                     page_number = page_index + 1
                     tables = self._extract_page_tables(page, page_number)
                     if tables:
-                        self._tables[page_number] = tables
+                        tables_by_page[page_number] = tables
                         logger.info(
                             f"Page {page_number}: found {len(tables)} table(s)"
                         )
         except Exception as exc:
             logger.error(f"Table extraction failed: {exc}")
 
-        return self._tables
+        return tables_by_page
 
     # ------------------------------------------------------------------
     # Internal helpers
