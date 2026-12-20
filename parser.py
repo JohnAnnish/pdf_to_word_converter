@@ -171,6 +171,9 @@ class PDFParser:
 
     def __enter__(self) -> "PDFParser":
         doc = fitz.open(self._path)
+        if not doc.is_pdf:
+            doc.close()
+            raise ValueError("Input contents are not a valid PDF document.")
         if doc.needs_pass:
             doc.close()
             raise ValueError("Password-protected PDFs are not supported. Unlock the PDF before conversion.")
