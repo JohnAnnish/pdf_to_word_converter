@@ -153,13 +153,12 @@ class LayoutDetector:
             if not block.lines:
                 continue
  
-            # Check header/footer zone
-            rel_top = block.bbox[1] / page.height if page.height > 0 else 0.5
- 
             for line in block.lines:
                 if not line.text.strip():
                     continue
  
+                # Classify each line, not every line by its block's top edge.
+                rel_top = line.bbox[1] / page.height if page.height > 0 else 0.5
                 elem = self._classify_line(
                     line=line,
                     page=page,
