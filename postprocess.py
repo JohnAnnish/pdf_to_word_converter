@@ -125,10 +125,12 @@ class PostProcessor:
             p = paragraphs[i]
             if (
                 p.etype == ElementType.BODY
-                and p.text.endswith("-")
+                and p.text.endswith("\u00ad")
                 and i + 1 < len(paragraphs)
                 and paragraphs[i + 1].etype == ElementType.BODY
                 and paragraphs[i + 1].page_number == p.page_number
+                and not paragraphs[i + 1].is_page_break
+                and bool(paragraphs[i + 1].text.strip())
             ):
                 # Join: strip the trailing hyphen, attach next para
                 joined_text = p.text[:-1] + paragraphs[i + 1].text
