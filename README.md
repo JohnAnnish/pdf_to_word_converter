@@ -205,3 +205,6 @@ MIT – free to use, modify, and distribute.
 ### 2026-12-20
 - Return an independent table mapping on each extraction, so repeated or failed reads cannot reuse stale tables. Added regression tests.
 - Reject non-PDF formats even if renamed to `.pdf`; close the opened document before reporting invalid input. Added synthetic document tests.
+
+### 2026-12-21
+- Restore the semantic layout detector from the last working implementation; add a synthetic PDF-to-DOCX smoke test that verifies output text.
