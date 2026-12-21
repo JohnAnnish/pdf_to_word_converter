@@ -78,11 +78,28 @@ class DocxBuilder:
         inserted_tables:  Dict[int, int] = {}   # page_number → next index
         inserted_images:  Dict[int, int] = {}   # page_number → next index
 
+        # Flush unreferenced assets before leaving their original page.
+        asset_pages = sorted(set(tables_by_page) | set(images_by_page))
+        flushed = set()
+
+        def flush_assets(page_number):
+            if page_number in flushed:
+                return
+            for td in tables_by_page.get(page_number, [])[inserted_tables.get(page_number, 0):]:
+                self._add_table(td)
+            for img in images_by_page.get(page_number, [])[inserted_images.get(page_number, 0):]:
+                self._add_image(img)
+            flushed.add(page_number)
+
         for para in paragraphs:
             pn = para.page_number
 
             # ---- Page break ------------------------------------------------
             if para.is_page_break:
+                for previous_page in asset_pages:
+                    if previous_page >= pn:
+                        break
+                    flush_assets(previous_page)
                 self._add_page_break()
                 continue
 
@@ -110,16 +127,8 @@ class DocxBuilder:
             # ---- Regular body / caption ------------------------------------
             self._add_body_paragraph(para)
 
-        # Insert any remaining tables/images (not yet referenced by placeholders)
-        for pn, table_list in tables_by_page.items():
-            start = inserted_tables.get(pn, 0)
-            for td in table_list[start:]:
-                self._add_table(td)
-
-        for pn, img_list in images_by_page.items():
-            start = inserted_images.get(pn, 0)
-            for img in img_list[start:]:
-                self._add_image(img)
+        for page_number in asset_pages:
+            flush_assets(page_number)
 
     def save(self, output_path: str) -> None:
         """Save to a temporary sibling before atomically replacing the destination."""

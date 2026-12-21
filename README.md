@@ -209,3 +209,4 @@ MIT – free to use, modify, and distribute.
 ### 2026-12-21
 - Restore the semantic layout detector from the last working implementation; add a synthetic PDF-to-DOCX smoke test that verifies output text.
 - Classify header/footer zones by individual line positions instead of a shared block position, preserving body lines in blocks that straddle a margin.
+- Flush unreferenced tables and images before leaving their source page instead of appending all assets to the final page. Added DOCX XML ordering coverage.
