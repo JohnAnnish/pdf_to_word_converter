@@ -83,8 +83,12 @@ class ImageExtractor:
         try:
             for page_index in range(len(doc)):
                 page_number = page_index + 1
-                page = doc[page_index]
-                images = self._extract_page_images(doc, page, page_number)
+                try:
+                    page = doc[page_index]
+                    images = self._extract_page_images(doc, page, page_number)
+                except Exception:
+                    logger.warning("Skipping unreadable images on page %s", page_number)
+                    continue
                 if images:
                     result[page_number] = images
                     logger.info(

@@ -211,3 +211,6 @@ MIT – free to use, modify, and distribute.
 - Classify header/footer zones by individual line positions instead of a shared block position, preserving body lines in blocks that straddle a margin.
 - Flush unreferenced tables and images before leaving their source page instead of appending all assets to the final page. Added DOCX XML ordering coverage.
 - Repair only explicit discretionary soft hyphens across paragraphs; preserve ordinary hyphens and page boundaries so real words and list punctuation are not silently altered.
+
+### 2026-12-22
+- Continue extracting images on subsequent pages if a page cannot be read, instead of discarding the entire image pass.
