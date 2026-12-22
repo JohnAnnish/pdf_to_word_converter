@@ -121,6 +121,15 @@ class ImageExtractor:
  
             extracted = self._extract_single_image(doc, xref, page_number)
             if extracted:
+                # PDF point dimensions describe rendered size, not pixel resolution.
+                try:
+                    rects = page.get_image_rects(xref)
+                    rect = next((r for r in rects if not r.is_empty and not r.is_infinite), None)
+                    if rect is not None:
+                        extracted.width_pt = rect.width
+                        extracted.height_pt = rect.height
+                except Exception:
+                    pass  # Retain the pixel-based fallback for unreadable placements.
                 images.append(extracted)
  
         return images
