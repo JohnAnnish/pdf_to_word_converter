@@ -219,7 +219,9 @@ class PDFParser:
     # ------------------------------------------------------------------
 
     def _parse_page(self, page: fitz.Page, page_number: int) -> ParsedPage:
-        rect = page.rect
+        # PyMuPDF text bboxes are in unrotated page coordinates, even when
+        # the display rotation swaps page.rect width and height.
+        rect = page.cropbox
         parsed = ParsedPage(
             page_number=page_number,
             width=rect.width,

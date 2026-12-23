@@ -215,3 +215,6 @@ MIT – free to use, modify, and distribute.
 ### 2026-12-22
 - Continue extracting images on subsequent pages if a page cannot be read, instead of discarding the entire image pass.
 - Size embedded images using their actual rendered PDF point dimensions where available, rather than estimating their size solely from pixel resolution.
+
+### 2026-12-23
+- Use unrotated crop-box dimensions for layout classification, preventing rotated pages from misclassifying body text as margin text.
