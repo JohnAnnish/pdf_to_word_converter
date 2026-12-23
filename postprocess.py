@@ -12,7 +12,8 @@ Handles:
  
 from __future__ import annotations
  
-import re 
+import re
+from dataclasses import replace
 from typing import List, Set
 from layout_detector import ElementType
 from text_extractor import Paragraph
@@ -36,7 +37,9 @@ class PostProcessor:
         self._keep_hf = keep_headers_footers
  
     def process(self) -> List[Paragraph]:
-        result = list(self._paragraphs)
+        # The normalization pass edits paragraph text in place; copy each
+        # record so callers can retain and reuse the original extraction.
+        result = [replace(paragraph) for paragraph in self._paragraphs]
         result = self._split_colon_sections(result)   # NEW: split "From:\nJohn" etc.
         result = self._fix_hyphenation(result)
         result = self._normalize_whitespace(result)

@@ -218,3 +218,4 @@ MIT – free to use, modify, and distribute.
 
 ### 2026-12-23
 - Use unrotated crop-box dimensions for layout classification, preventing rotated pages from misclassifying body text as margin text.
+- Copy paragraph records before cleanup so whitespace normalization cannot mutate the caller's original extraction or influence later processing runs.
