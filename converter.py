@@ -179,7 +179,7 @@ class Converter:
         # Stage 7: Build DOCX
         # ==================================================================
         builder = DocxBuilder()
-        builder.build(paragraphs, tables_by_page, images_by_page)
+        builder.build(paragraphs, tables_by_page, images_by_page, page_count=page_count)
         builder.save(output_path)
 
         elapsed = time.monotonic() - t0

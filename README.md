@@ -222,3 +222,4 @@ MIT – free to use, modify, and distribute.
 
 ### 2026-12-24
 - Skip malformed table rows and continue extracting tables after a page-level failure, retaining usable tables from subsequent pages.
+- Construct page boundaries from the actual PDF page count, retaining leading, trailing, and interior blank pages even when the text extractor has no elements for them.

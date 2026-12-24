@@ -66,6 +66,7 @@ class DocxBuilder:
         paragraphs: List[Paragraph],
         tables_by_page: Dict[int, List[TableData]],
         images_by_page: Dict[int, List[ExtractedImage]],
+        page_count: Optional[int] = None,
     ) -> None:
         """
         Populate the internal Document from the given content.
@@ -74,6 +75,20 @@ class DocxBuilder:
         tables_by_page – {page_number: [TableData, ...]}
         images_by_page – {page_number: [ExtractedImage, ...]}
         """
+        if page_count is not None:
+            # Text extraction may omit blank or image-only pages. Build a
+            # complete sequence of page boundaries from the source count.
+            grouped = {}
+            for para in paragraphs:
+                if not para.is_page_break:
+                    grouped.setdefault(para.page_number, []).append(para)
+            paragraphs = []
+            for page_number in range(1, page_count + 1):
+                if page_number > 1:
+                    paragraphs.append(Paragraph(ElementType.BODY, "", Alignment.LEFT,
+                                                12.0, False, False, page_number, True))
+                paragraphs.extend(grouped.get(page_number, []))
+
         # Track which tables/images we have already inserted
         inserted_tables:  Dict[int, int] = {}   # page_number → next index
         inserted_images:  Dict[int, int] = {}   # page_number → next index
