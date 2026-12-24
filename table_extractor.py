@@ -66,7 +66,11 @@ class TableExtractor:
             with pdfplumber.open(self._path) as pdf:
                 for page_index, page in enumerate(pdf.pages):
                     page_number = page_index + 1
-                    tables = self._extract_page_tables(page, page_number)
+                    try:
+                        tables = self._extract_page_tables(page, page_number)
+                    except Exception:
+                        logger.warning("Skipping unreadable tables on page %s", page_number)
+                        continue
                     if tables:
                         tables_by_page[page_number] = tables
                         logger.info(
@@ -103,11 +107,15 @@ class TableExtractor:
             if not raw_table:
                 continue
 
-            clean_rows = [
-                [(cell or "").replace("\n", " ").strip()
-                 if isinstance(cell, str) else "" for cell in row]
-                for row in raw_table if row
-            ]
+            try:
+                clean_rows = [
+                    [(cell or "").replace("\n", " ").strip()
+                     if isinstance(cell, str) else "" for cell in row]
+                    for row in raw_table if isinstance(row, (list, tuple)) and row
+                ]
+            except Exception:
+                logger.warning("Page %s: skipping malformed table rows", page_number)
+                continue
             if not clean_rows:
                 continue
 
