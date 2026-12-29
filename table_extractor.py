@@ -9,6 +9,7 @@ so the docx_builder can insert them at the right position.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 from typing import Dict, List
 
 from utils import get_logger
@@ -101,6 +102,19 @@ class TableExtractor:
             try:
                 raw_table = table.extract()
                 bbox = tuple(table.bbox)
+                if (
+                    len(bbox) != 4
+                    or not all(
+                        isinstance(value, (int, float))
+                        and not isinstance(value, bool)
+                        and math.isfinite(value)
+                        for value in bbox
+                    )
+                    or bbox[2] <= bbox[0]
+                    or bbox[3] <= bbox[1]
+                ):
+                    logger.warning("Page %s: skipping table with invalid bounds", page_number)
+                    continue
             except Exception:
                 logger.warning("Page %s: skipping an unreadable table", page_number)
                 continue

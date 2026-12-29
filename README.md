@@ -223,3 +223,6 @@ MIT – free to use, modify, and distribute.
 ### 2026-12-24
 - Skip malformed table rows and continue extracting tables after a page-level failure, retaining usable tables from subsequent pages.
 - Construct page boundaries from the actual PDF page count, retaining leading, trailing, and interior blank pages even when the text extractor has no elements for them.
+
+### 2026-12-29
+- Validate detected table bounding boxes before passing them to DOCX layout placement. Skip tables with malformed, non-finite, non-numeric, or non-positive bounds while continuing with other tables on the page; added regression coverage.
