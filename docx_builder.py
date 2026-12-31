@@ -223,10 +223,8 @@ class DocxBuilder:
         p.paragraph_format.space_before = Pt(3)
         p.paragraph_format.space_after  = Pt(3)
 
-        # Give letter-structure label lines (From, To, Subject, standalone
-        # closing lines) extra space_after so blocks are visually separated.
-        # A label line is: short, ends with colon OR is a bare keyword,
-        # OR is a closing word like "Thank you." / "Yours faithfully,".
+        # Extra spacing applies to any paragraph ending in a colon or starting
+        # with a listed word, including lines with a value such as "Subject: Offer".
         text_stripped = para.text.strip()
         _LABEL_LINE = re.compile(
             r"^(From|To|Subject|Date|Re|Ref|Attn|CC|BCC|Dear|Regards|"
