@@ -62,6 +62,8 @@ class TableExtractor:
         if not _PDFPLUMBER_AVAILABLE:
             return {}
 
+        # A fresh mapping keeps earlier results intact and prevents a failed
+        # retry from returning tables from the previous run.
         tables_by_page: Dict[int, List[TableData]] = {}
         try:
             with pdfplumber.open(self._path) as pdf:
