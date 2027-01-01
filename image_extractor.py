@@ -189,7 +189,8 @@ class ImageExtractor:
         if _PIL_AVAILABLE and ext.lower() not in ("png", "jpeg", "jpg"):
             data, ext = self._convert_to_png(data, ext)
  
-        # Approximate size in points (72 dpi assumed for PDF points mapping)
+        # Estimate placement at 96 pixels per inch, with 72 PDF points per inch.
+        # A valid placement rectangle overrides this estimate.
         width_pt  = width_px  * 72 / 96   # assume screen resolution
         height_pt = height_px * 72 / 96
  
