@@ -229,7 +229,8 @@ class PDFParser:
         )
 
         # ---- Text blocks ------------------------------------------------
-        # flags=TEXT_PRESERVE_WHITESPACE | TEXT_PRESERVE_SPANS
+        # Preserve whitespace within spans. RawLine.text fills in missing
+        # spaces at span boundaries when it joins the text.
         try:
             raw_dict = page.get_text("dict", flags=fitz.TEXT_PRESERVE_WHITESPACE)
         except Exception as exc:
